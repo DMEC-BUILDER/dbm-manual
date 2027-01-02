@@ -17,7 +17,8 @@ Revit 애드인 DMEC-Builder의 사용자 매뉴얼. 담당자들이 화면에�
 
 ## 권한과 보안
 - 읽기·편집 권한은 화면에서 숨기는 것으로 끝내지 않고 Firestore 보안 규칙으로 막는다.
-- 허용 명단에 있는 사람만 읽고, 편집자만 고친다. 명단은 레포 밖에서 바꾼다.
+- 계정이 있는 사람은 모두 읽고, 편집자 명단(`manual_members`의 `role: editor`)에 있는 사람만 고친다. 명단은 콘솔에서만 바꾼다.
+- 계정만 있으면 읽히므로 Firebase의 사용자 가입은 꺼 둔 상태를 유지한다.
 - 애드인의 기존 로그인, 데이터, 보안 규칙에 영향을 주지 않는다.
 - Firebase 콘솔 설정과 규칙 배포는 직접 하지 않는다. 바꿀 내용과 순서를 사용자에게 알린다.
 - 본문은 보여 줄 때와 저장할 때 `js/clean.js`를 거친다. `index.html`의 CSP를 느슨하게 하지 않는다.
@@ -40,10 +41,12 @@ Revit 애드인 DMEC-Builder의 사용자 매뉴얼. 담당자들이 화면에�
 - `js/clean.js`: 허용한 태그만 남기기
 - `js/search.js`: 검색. 같은 뜻의 낱말은 `SAME`에 더한다
 - `js/youtube.js`: 유튜브 링크를 재생 화면으로 바꾸기
+- `js/store-firestore.js`, `js/gate.js`, `js/config.js`: Firestore 저장소, 로그인 화면, Firebase 웹 설정(웹 전용 키만)
 - `js/store-preview.js`: 로컬 테스트용 저장소. localhost에서만 쓴다
+- `js/backup.js`: 전체 백업과 내용 파일 불러오기. 처음 내용을 넣을 때도 쓴다
 - `vendor/firebase/`, `fonts/pretendard/`: 외부 파일. 직접 고치지 않는다
 
-저장소는 `start, load, save, reorder, putImage, getImage, getFigure, history`를 갖춘다. 실패하면 반드시 오류를 던진다(삼키면 "저장했습니다"가 잘못 나온다). `save`는 `rev`가 다르면 덮어쓰지 않고 오류를 던진다.
+저장소는 `start, load, save, reorder, putImage, getImage, putFigure, getFigure, allImages, history`를 갖춘다. 실패하면 반드시 오류를 던진다(삼키면 "저장했습니다"가 잘못 나온다). `save`는 `rev`가 다르면 덮어쓰지 않고 오류를 던진다.
 
 ## 로컬 확인
-`node tools/serve.mjs` 실행 후 `http://localhost:8080/dbm-manual/`. 주소에 `?reset`을 붙이면 처음 내용으로 돌아간다.
+`node tools/serve.mjs` 실행 후 `http://localhost:8080/dbm-manual/`. 주소에 `?reset`을 붙이면 처음 내용으로 돌아가고, `?firebase`를 붙이면 실제 Firestore에 연결한다.

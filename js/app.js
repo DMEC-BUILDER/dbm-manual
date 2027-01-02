@@ -1,14 +1,15 @@
+import {$,el} from './dom.js';
+import {backup,plan,apply} from './backup.js';
 import {clean,okImg,drawing} from './clean.js';
 import {search} from './search.js';
 import {youtube,playVideos} from './youtube.js';
 
 let store;
-const $=s=>document.querySelector(s),el=(t,a={},...k)=>{const e=document.createElement(t);for(const x in a)x.startsWith('on')?e[x]=a[x]:x in e&&x!=='list'?e[x]=a[x]:e.setAttribute(x,a[x]);e.append(...k);return e};
 const TEMPLATE='<p>이 기능이 무엇을 만드는지 한두 문장으로 적습니다.</p><p><b>실행 위치:</b> DMEC-Builder 탭 → [버튼 이름] → 탭 이름</p><figure class="ph"><figcaption>화면 캡처를 붙일 자리</figcaption></figure><h2>사용 순서</h2><ol><li>첫 번째로 누를 것</li><li>넣을 값</li><li>확인할 결과</li></ol><h2>입력값</h2><table><tbody><tr><th>항목</th><th>설명</th><th>예시</th></tr><tr><td>항목 이름</td><td>무엇을 뜻하는지</td><td>100</td></tr></tbody></table><h2>주의할 점</h2><blockquote class="warn"><p>자주 실수하는 것을 적습니다.</p></blockquote>';
 let me={},pages=[],cur=null,editing=null,dirty=false,timer;
 
 const plain=h=>{const b=new DOMParser().parseFromString(h.replace(/<\/(p|li|td|th|h2|h3)>/g,' $&'),'text/html').body;return b.textContent.replace(/\s+/g,' ').trim()};
-function say(t,act){clearTimeout(timer);const m=$('#msg');m.replaceChildren(t);if(act){const b=el('button',{type:'button',onclick:()=>{m.hidden=true;act[1]()}},act[0]);b.style.marginLeft='12px';m.append(b)}m.hidden=false;timer=setTimeout(()=>m.hidden=true,act?9000:4500)}
+function say(t,act,ms=act?9000:4500){clearTimeout(timer);const m=$('#msg');m.replaceChildren(t);if(act){const b=el('button',{type:'button',onclick:()=>{m.hidden=true;act[1]()}},act[0]);b.style.marginLeft='12px';m.append(b)}m.hidden=false;if(ms)timer=setTimeout(()=>m.hidden=true,ms)}
 const head=p=>p.heading||p.title;
 const live=()=>pages.filter(p=>!p.deleted&&(!p.editors||me.canEdit)).sort((a,b)=>a.order-b.order);
 
@@ -26,21 +27,36 @@ function drawList(){
 }
 function tools(...k){$('#tools').replaceChildren(...k)}
 function drawTools(){
-  const k=[];
+  const k=[me.canEdit?el('span',{className:'who editor',title:'글을 고칠 수 있는 계정입니다'},el('b',{},'편집자'),' '+me.name):el('span',{className:'who'},me.name)];
   if(me.canEdit&&!editing){
     if(cur?.deleted)k.push(el('button',{type:'button',className:'main',onclick:restore},'페이지 복구'));
     else if(cur)k.push(el('button',{type:'button',className:'main',onclick:()=>edit(cur)},'편집'));
     k.push(el('button',{type:'button',onclick:newPage},'새 페이지'));
   }
-  if(!editing&&store.extraTools)k.push(...store.extraTools());
+  if(me.canEdit&&!editing)k.push(el('button',{type:'button',onclick:e=>saveAll(e.target)},'전체 백업'),el('button',{type:'button',onclick:openFile},'내용 파일 불러오기'));
+  if(!editing&&store.leave)k.push(el('button',{type:'button',onclick:()=>store.leave()},'로그아웃'));
   tools(...k);
+}
+async function saveAll(b){b.disabled=true;try{const r=await backup(store);say('백업 파일을 만들었습니다. 페이지 '+r.pages.length+'개, 그림 '+(Object.keys(r.images).length+Object.keys(r.figures).length)+'개. 이전 버전은 들어 있지 않습니다.')}catch(e){say('백업하지 못했습니다. '+(e.message||''))}b.disabled=false}
+function openFile(){
+  const f=el('input',{type:'file',accept:'.json,application/json'});
+  f.onchange=async()=>{if(!f.files[0])return;try{
+    const p=await plan(store,await f.files[0].text()),pics=p.images.length+p.figures.length;
+    if(!p.add.length&&!p.change.length&&!pics){say('지금 내용과 같아서 바꿀 것이 없습니다.');return}
+    say('새 페이지 '+p.add.length+'개, 내용이 바뀌는 페이지 '+p.change.length+'개, 새 그림 '+pics+'개를 넣습니다.',['넣기',async()=>{
+      say('넣는 중입니다. 창을 닫지 마세요.',null,0);
+      let err;try{await apply(store,p)}catch(e){err=e}
+      try{pages=await store.load()}catch(e){err=err||e}
+      go(cur?.id,false);say(err?'모두 넣지 못했습니다. 같은 파일을 다시 불러오면 남은 것만 넣습니다. '+(err.message||''):'내용 파일을 넣었습니다.')}],0);
+  }catch(e){say(e.message||'파일을 읽지 못했습니다.')}};
+  f.click();
 }
 async function fill(root){
   const figs=[...root.querySelectorAll('[data-figure]')].map(async f=>{f.contentEditable='false';try{const s=drawing(await store.getFigure(f.dataset.figure));f.replaceChildren(s||'그림을 찾지 못했습니다')}catch(e){f.replaceChildren('그림을 불러오지 못했습니다')}});
   await Promise.all([...figs,...[...root.querySelectorAll('img[data-img]')].map(async i=>{try{const u=await store.getImage(i.dataset.img);if(okImg(u))i.src=u;else i.alt='그림을 찾지 못했습니다'}catch(e){i.alt='그림을 불러오지 못했습니다'}})]);
 }
 /* 방문 기록: 페이지를 옮길 때마다 하나씩 쌓고, 순번(idx)으로 앞뒤 어느 쪽으로 움직였는지 압니다. */
-let idx=0,undoing=false;const spots=new Map(),UNSAVED='저장하지 않은 내용이 있습니다. 먼저 저장하거나 취소하세요.';
+let idx=0,undoing=false,ready=false;const spots=new Map(),UNSAVED='저장하지 않은 내용이 있습니다. 먼저 저장하거나 취소하세요.';
 function go(id,push=true,top=0){
   if(editing){if(dirty){say(UNSAVED);return}editing=null}
   const all=live(),p=pages.find(x=>x.id===id&&(!x.deleted||me.canEdit))||all[0];cur=p||null;
@@ -48,7 +64,7 @@ function go(id,push=true,top=0){
   if(push&&location.hash!==hash){spots.set(idx,scrollY);history.pushState({i:++idx},'',hash)}else history.replaceState({i:idx},'',hash);
   document.title=(p?head(p)+' - ':'')+'DMEC-Builder 매뉴얼';
   const v=$('#view');v.hidden=false;v.replaceChildren();$('#side').classList.remove('open');
-  if(!p){v.append(el('h1',{},'아직 페이지가 없습니다'),el('p',{},me.canEdit?'위쪽 ‘새 페이지’를 눌러 시작하세요.':'담당자가 내용을 준비하고 있습니다.'));drawList();drawTools();return}
+  if(!p){v.append(el('h1',{},'아직 페이지가 없습니다'),el('p',{},me.canEdit?'위쪽 ‘새 페이지’를 누르거나 ‘내용 파일 불러오기’로 준비한 파일을 넣으세요.':'담당자가 내용을 준비하고 있습니다.'));drawList();drawTools();return}
   const body=el('div');body.innerHTML=clean(p.html);
   body.querySelectorAll('table').forEach(t=>{const w=el('div',{className:'scroll'});t.replaceWith(w);w.append(t)});
   body.querySelectorAll('a[href^=http]').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer'});
@@ -114,20 +130,22 @@ function edit(p){
   v.replaceChildren(bar,ed);fill(ed);drawTools();scrollTo(0,0);try{document.execCommand('defaultParagraphSeparator',false,'p');document.execCommand('styleWithCSS',false,false)}catch(e){}
   if(p.isNew)title.focus();
 }
-document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();if(a.closest('#edit'))return;const fromSearch=a.closest('#list')&&$('#q').value;go(a.getAttribute('href').slice(1));if(fromSearch&&!editing){$('#q').value='';drawList()}});
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();if(!ready||a.closest('#edit'))return;const fromSearch=a.closest('#list')&&$('#q').value;go(a.getAttribute('href').slice(1));if(fromSearch&&!editing){$('#q').value='';drawList()}});
 $('#q').oninput=()=>{$('#side').classList.toggle('open',!!$('#q').value);drawList()};
 $('#menu').onclick=()=>$('#side').classList.toggle('open');
 addEventListener('beforeunload',e=>{if(editing&&dirty)e.preventDefault()});
 history.scrollRestoration='manual';
 addEventListener('popstate',e=>{
   if(undoing){undoing=false;return}
+  if(!ready)return;
   const to=e.state?.i??idx+1;
   if(editing&&dirty){say(UNSAVED);if(to!==idx){undoing=true;history.go(idx-to)}return}
   spots.set(idx,scrollY);idx=to;go(location.hash.slice(1),false,spots.get(to)||0);
 });
 const LOCAL=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
 async function boot(){
-  if(!LOCAL)throw new Error('아직 준비 중입니다.');
-  store=(await import('./store-preview.js')).default;
-  idx=history.state?.i||0;me=await store.start();pages=await store.load();document.documentElement.classList.add('js');go(location.hash.slice(1)||'home',false)}
+  // 로컬에서는 미리보기 저장소를 씁니다. 로컬에서 Firestore를 시험하려면 주소에 ?firebase를 붙입니다.
+  const preview=LOCAL&&!new URLSearchParams(location.search).has('firebase');
+  store=(await import(preview?'./store-preview.js':'./store-firestore.js')).default;
+  idx=history.state?.i||0;me=await store.start();pages=await store.load();document.documentElement.classList.add('js');ready=true;go(location.hash.slice(1)||'home',false)}
 boot().catch(e=>{console.error(e);const v=$('#view');v.hidden=false;v.replaceChildren(el('h1',{},'매뉴얼을 열지 못했습니다'),el('p',{},e.message||'새로고침해 주세요.'))});

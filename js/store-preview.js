@@ -2,7 +2,7 @@
 // 처음 내용은 _private/seed.json에서 읽습니다. 주소에 ?reset을 붙이면 처음 상태로 돌아갑니다.
 const KEY='dmec-manual-preview';
 let seed;
-const read=()=>{const s=localStorage.getItem(KEY);return s?JSON.parse(s):{pages:structuredClone(seed.pages),images:{...seed.images},history:{}}};
+const read=()=>{const s=localStorage.getItem(KEY);return s?JSON.parse(s):{pages:structuredClone(seed.pages),images:{...seed.images},figures:{...seed.figures},history:{}}};
 const write=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){throw new Error('저장하지 못했습니다. 이 브라우저의 저장 공간이 부족하거나 막혀 있습니다.')}};
 export default {preview:true,
   async start(){
@@ -22,8 +22,10 @@ export default {preview:true,
     write(d);return n;
   },
   async reorder(a,b){const d=read();for(const p of [a,b])d.pages.find(x=>x.id===p.id).order=p.order;write(d)},
-  async putImage(u){const d=read(),id='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);d.images[id]=u;write(d);return id},
+  async putImage(u,id='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)){const d=read();d.images[id]=u;write(d);return id},
   async getImage(id){return read().images[id]},
-  async getFigure(id){return seed.figures?.[id]||''},
+  async putFigure(id,svg){const d=read();d.figures[id]=svg;write(d)},
+  async getFigure(id){return read().figures[id]||''},
+  async allImages(){const d=read();return {images:d.images,figures:d.figures}},
   async history(id){return read().history[id]||[]}
 };
