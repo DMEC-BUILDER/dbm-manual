@@ -6,7 +6,7 @@ import {youtube,playVideos} from './youtube.js';
 
 let store;
 const TEMPLATE='<p>이 기능이 무엇을 만드는지 한두 문장으로 적습니다.</p><p><b>실행 위치:</b> DMEC-Builder 탭 → [버튼 이름] → 탭 이름</p><figure class="ph"><figcaption>화면 캡처를 붙일 자리</figcaption></figure><h2>사용 순서</h2><ol><li>첫 번째로 누를 것</li><li>넣을 값</li><li>확인할 결과</li></ol><h2>입력값</h2><table><tbody><tr><th>항목</th><th>설명</th><th>예시</th></tr><tr><td>항목 이름</td><td>무엇을 뜻하는지</td><td>100</td></tr></tbody></table><h2>주의할 점</h2><blockquote class="warn"><p>자주 실수하는 것을 적습니다.</p></blockquote>';
-let me={},pages=[],cur=null,editing=null,dirty=false,timer;
+let me={},site=null,pages=[],cur=null,editing=null,dirty=false,timer;
 
 const plain=h=>{const b=new DOMParser().parseFromString(h.replace(/<\/(p|li|td|th|h2|h3)>/g,' $&'),'text/html').body;return b.textContent.replace(/\s+/g,' ').trim()};
 function say(t,act,ms=act?9000:4500){clearTimeout(timer);const m=$('#msg');m.replaceChildren(t);if(act){const b=el('button',{type:'button',onclick:()=>{m.hidden=true;act[1]()}},act[0]);b.style.marginLeft='12px';m.append(b)}m.hidden=false;if(ms)timer=setTimeout(()=>m.hidden=true,ms)}
@@ -24,6 +24,21 @@ function drawList(){
   for(const g of groups){box.append(el('h4',{},g));for(const p of live().filter(p=>p.group===g)){const a=el('a',{href:'#'+p.id},p.title);if(cur&&p.id===cur.id)a.setAttribute('aria-current','page');box.append(a)}}
   const gone=me.canEdit?pages.filter(p=>p.deleted):[];
   if(gone.length){box.append(el('h4',{},'휴지통'));for(const p of gone)box.append(el('a',{href:'#'+p.id},p.title))}
+  if(me.canEdit)box.append(el('h4',{},'편집자 메뉴'),el('div',{className:'manage'},el('button',{type:'button',onclick:e=>saveAll(e.target)},'전체 백업'),el('button',{type:'button',onclick:openFile},'내용 파일 불러오기')));
+}
+/* 위쪽 버전 표시. 본문과 같은 곳에 'site-version'이라는 문서로 저장하고, 목차에는 보이지 않습니다. */
+const SITE='site-version';
+function take(all){site=all.find(p=>p.id===SITE)||null;pages=all.filter(p=>p.id!==SITE)}
+function drawVersion(){
+  const t=site?site.title+' 기준':'';
+  $('#ver').replaceChildren(me.canEdit?el('button',{type:'button',title:'버전 바꾸기',onclick:editVersion},t||'버전 입력'):t);
+}
+function editVersion(){
+  const i=el('input',{value:site?.title||'v',maxLength:30,'aria-label':'버전'}),ok=el('button',{type:'submit'},'저장'),no=el('button',{type:'button',onclick:drawVersion},'취소');
+  const f=el('form',{onsubmit:async e=>{e.preventDefault();let v=i.value.trim();if(/^\d/.test(v))v='v'+v;if(!/\d/.test(v)){say('버전을 적어 주세요. 예: v0.1.6');return}
+    ok.disabled=no.disabled=true;
+    try{site=await store.save({...(site||{id:SITE,group:'설정',heading:'버전',html:'',order:0,rev:0}),title:v});drawVersion();say('버전을 바꿨습니다.')}catch(x){ok.disabled=no.disabled=false;say(x.message||'저장하지 못했습니다.')}}},i,ok,no);
+  $('#ver').replaceChildren(f);i.focus();i.select();
 }
 function tools(...k){$('#tools').replaceChildren(...k)}
 function drawTools(){
@@ -33,12 +48,12 @@ function drawTools(){
     else if(cur)k.push(el('button',{type:'button',className:'main',onclick:()=>edit(cur)},'편집'));
     k.push(el('button',{type:'button',onclick:newPage},'새 페이지'));
   }
-  if(me.canEdit&&!editing)k.push(el('button',{type:'button',onclick:e=>saveAll(e.target)},'전체 백업'),el('button',{type:'button',onclick:openFile},'내용 파일 불러오기'));
   if(!editing&&store.leave)k.push(el('button',{type:'button',onclick:()=>store.leave()},'로그아웃'));
   tools(...k);
 }
 async function saveAll(b){b.disabled=true;try{const r=await backup(store);say('백업 파일을 만들었습니다. 페이지 '+r.pages.length+'개, 그림 '+(Object.keys(r.images).length+Object.keys(r.figures).length)+'개. 이전 버전은 들어 있지 않습니다.')}catch(e){say('백업하지 못했습니다. '+(e.message||''))}b.disabled=false}
 function openFile(){
+  if(editing&&dirty){say(UNSAVED);return}
   const f=el('input',{type:'file',accept:'.json,application/json'});
   f.onchange=async()=>{if(!f.files[0])return;try{
     const p=await plan(store,await f.files[0].text()),pics=p.images.length+p.figures.length;
@@ -46,7 +61,7 @@ function openFile(){
     say('새 페이지 '+p.add.length+'개, 내용이 바뀌는 페이지 '+p.change.length+'개, 새 그림 '+pics+'개를 넣습니다.',['넣기',async()=>{
       say('넣는 중입니다. 창을 닫지 마세요.',null,0);
       let err;try{await apply(store,p)}catch(e){err=e}
-      try{pages=await store.load()}catch(e){err=err||e}
+      try{take(await store.load());drawVersion()}catch(e){err=err||e}
       go(cur?.id,false);say(err?'모두 넣지 못했습니다. 같은 파일을 다시 불러오면 남은 것만 넣습니다. '+(err.message||''):'내용 파일을 넣었습니다.')}],0);
   }catch(e){say(e.message||'파일을 읽지 못했습니다.')}};
   f.click();
@@ -64,7 +79,7 @@ function go(id,push=true,top=0){
   if(push&&location.hash!==hash){spots.set(idx,scrollY);history.pushState({i:++idx},'',hash)}else history.replaceState({i:idx},'',hash);
   document.title=(p?head(p)+' - ':'')+'DMEC-Builder 매뉴얼';
   const v=$('#view');v.hidden=false;v.replaceChildren();$('#side').classList.remove('open');
-  if(!p){v.append(el('h1',{},'아직 페이지가 없습니다'),el('p',{},me.canEdit?'위쪽 ‘새 페이지’를 누르거나 ‘내용 파일 불러오기’로 준비한 파일을 넣으세요.':'담당자가 내용을 준비하고 있습니다.'));drawList();drawTools();return}
+  if(!p){v.append(el('h1',{},'아직 페이지가 없습니다'),el('p',{},me.canEdit?'위쪽 ‘새 페이지’를 누르거나 목차의 ‘내용 파일 불러오기’로 준비한 파일을 넣으세요.':'담당자가 내용을 준비하고 있습니다.'));drawList();drawTools();return}
   const body=el('div');body.innerHTML=clean(p.html);
   body.querySelectorAll('table').forEach(t=>{const w=el('div',{className:'scroll'});t.replaceWith(w);w.append(t)});
   body.querySelectorAll('a[href^=http]').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer'});
@@ -147,5 +162,5 @@ async function boot(){
   // 로컬에서는 미리보기 저장소를 씁니다. 로컬에서 Firestore를 시험하려면 주소에 ?firebase를 붙입니다.
   const preview=LOCAL&&!new URLSearchParams(location.search).has('firebase');
   store=(await import(preview?'./store-preview.js':'./store-firestore.js')).default;
-  idx=history.state?.i||0;me=await store.start();pages=await store.load();document.documentElement.classList.add('js');ready=true;go(location.hash.slice(1)||'home',false)}
+  idx=history.state?.i||0;me=await store.start();take(await store.load());drawVersion();document.documentElement.classList.add('js');ready=true;go(location.hash.slice(1)||'home',false)}
 boot().catch(e=>{console.error(e);const v=$('#view');v.hidden=false;v.replaceChildren(el('h1',{},'매뉴얼을 열지 못했습니다'),el('p',{},e.message||'새로고침해 주세요.'))});

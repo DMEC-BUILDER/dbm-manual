@@ -9,7 +9,10 @@ body>header{background:var(--paper);border-bottom:1px solid var(--line);padding:
 #view{max-width:800px;margin:0 auto;padding:28px 16px}
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:40px}
 .brand{font-weight:700;font-size:18px;color:var(--ink);text-decoration:none}
-.ver{color:var(--muted);font-size:14px}
+#ver{color:var(--muted);font-size:14px;display:flex;gap:6px;align-items:center}
+#ver button{font-size:14px;padding:3px 10px;color:var(--muted)}
+#ver form{display:flex;gap:6px}
+#ver input{width:110px;font-size:14px;padding:3px 8px}
 #tools{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .who{font-size:14px;color:var(--muted);white-space:nowrap}
 .who.editor{background:var(--soft);color:var(--accent);padding:4px 12px;border-radius:99px}
@@ -40,6 +43,7 @@ figure.ph figcaption{margin:0}
 #side input{width:100%}
 #side h4{margin:18px 0 4px;font-size:13px;color:var(--muted);font-weight:600}
 #side a{display:block;padding:6px 10px;margin:0 -10px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.5}
+.manage{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 #side a:hover{background:var(--tip)}
 #side a[aria-current]{background:var(--soft);color:var(--accent);font-weight:600}
 #side small{display:block;color:var(--muted);font-size:13px;line-height:1.5}

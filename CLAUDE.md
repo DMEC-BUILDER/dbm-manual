@@ -38,6 +38,7 @@ Revit 애드인 DMEC-Builder의 사용자 매뉴얼. 담당자들이 화면에�
 ## 구조
 - `index.html`, `css/style.css`: 화면
 - `js/app.js`: 목차, 페이지 이동, 편집기
+- `js/theme.js`: 다크·라이트 모드
 - `js/clean.js`: 허용한 태그만 남기기
 - `js/search.js`: 검색. 같은 뜻의 낱말은 `SAME`에 더한다
 - `js/youtube.js`: 유튜브 링크를 재생 화면으로 바꾸기
@@ -47,6 +48,8 @@ Revit 애드인 DMEC-Builder의 사용자 매뉴얼. 담당자들이 화면에�
 - `vendor/firebase/`, `fonts/pretendard/`: 외부 파일. 직접 고치지 않는다
 
 저장소는 `start, load, save, reorder, putImage, getImage, putFigure, getFigure, allImages, history`를 갖춘다. 실패하면 반드시 오류를 던진다(삼키면 "저장했습니다"가 잘못 나온다). `save`는 `rev`가 다르면 덮어쓰지 않고 오류를 던진다.
+
+매뉴얼은 버전별로 나누지 않고 항상 최신 버전 하나만 유지한다. 위쪽 버전 표시는 코드가 아니라 `site-version` 문서에 저장하며 편집자가 화면에서 바꾼다.
 
 ## 로컬 확인
 `node tools/serve.mjs` 실행 후 `http://localhost:8080/dbm-manual/`. 주소에 `?reset`을 붙이면 처음 내용으로 돌아가고, `?firebase`를 붙이면 실제 Firestore에 연결한다.
