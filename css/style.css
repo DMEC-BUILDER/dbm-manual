@@ -44,6 +44,14 @@ figure.ph figcaption{margin:0}
 #side h4{margin:16px 0 6px;padding-top:16px;border-top:1px solid var(--line);font-size:17px;line-height:1.4;color:var(--ink);font-weight:700}
 #list>h4:first-child{margin-top:4px;padding-top:12px;border-top:0}
 #list>h4~a{padding-left:20px;padding-right:0}
+#side h3{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+#side h3 button{display:flex;align-items:center;justify-content:space-between;width:calc(100% + 20px);margin:0 -10px;padding:6px 10px;border:0;background:none;font-size:19px;line-height:1.4;font-weight:700;text-align:left}
+#side h3 button:hover{background:var(--tip)}
+#side h3 button::after{content:"";width:8px;height:8px;margin-right:4px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#side h3 button[aria-expanded="true"]::after{transform:rotate(45deg)}
+.prog{margin-left:10px}
+#side .prog h4{margin:10px 0 2px;padding-top:0;border-top:0;font-size:15px;color:var(--muted)}
+#side .prog a{padding-left:20px;padding-right:0}
 #side a{display:block;padding:6px 10px;margin:0 -10px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.5}
 .manage{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 #side a:hover{background:var(--tip)}

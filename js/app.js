@@ -11,6 +11,10 @@ let me={},site=null,pages=[],cur=null,editing=null,dirty=false,timer;
 const plain=h=>{const b=new DOMParser().parseFromString(h.replace(/<\/(p|li|td|th|h2|h3)>/g,' $&'),'text/html').body;return b.textContent.replace(/\s+/g,' ').trim()};
 function say(t,act,ms=act?9000:4500){clearTimeout(timer);const m=$('#msg');m.replaceChildren(t);if(act){const b=el('button',{type:'button',onclick:()=>{m.hidden=true;act[1]()}},act[0]);b.style.marginLeft='12px';m.append(b)}m.hidden=false;if(ms)timer=setTimeout(()=>m.hidden=true,ms)}
 const head=p=>p.heading||p.title;
+/* 묶음 이름에 '>'가 있으면 앞은 프로그램, 뒤는 묶음입니다. 예: 'Revit > 암거'. 없으면 모두가 함께 보는 묶음입니다. */
+const split=g=>{const i=g.indexOf('>');return i<0?['',g.trim()]:[g.slice(0,i).trim(),g.slice(i+1).trim()]};
+const progOf=p=>split(p.group)[0],tidy=g=>split(g).filter(Boolean).join(' > ');
+const opened=new Set();
 const live=()=>pages.filter(p=>!p.deleted&&(!p.editors||me.canEdit)).sort((a,b)=>a.order-b.order);
 
 function drawList(){
@@ -20,11 +24,21 @@ function drawList(){
     if(!hit.length)box.append(el('p',{},'찾는 내용이 없습니다. 다른 낱말로 검색해 보세요.'));
     for(const {p,snippet} of hit){const a=el('a',{href:'#'+p.id},head(p));if(snippet)a.append(el('small',{},snippet));box.append(a)}
     return}
-  const groups=[...new Set(live().map(p=>p.group))];
-  for(const g of groups){box.append(el('h4',{},g));for(const p of live().filter(p=>p.group===g)){const a=el('a',{href:'#'+p.id},p.title);if(cur&&p.id===cur.id)a.setAttribute('aria-current','page');box.append(a)}}
+  const all=live(),progs=new Map();
+  for(const g of new Set(all.map(p=>p.group))){
+    const [prog,name]=split(g);let to=box;
+    if(prog){if(!progs.has(prog))progs.set(prog,addProgram(box,prog));to=progs.get(prog)}
+    to.append(el('h4',{},name||prog));
+    for(const p of all.filter(p=>p.group===g)){const a=el('a',{href:'#'+p.id},p.title);if(cur&&p.id===cur.id)a.setAttribute('aria-current','page');to.append(a)}
+  }
   const gone=me.canEdit?pages.filter(p=>p.deleted):[];
   if(gone.length){box.append(el('h4',{},'휴지통'));for(const p of gone)box.append(el('a',{href:'#'+p.id},p.title))}
   if(me.canEdit)box.append(el('h4',{},'편집자 메뉴'),el('div',{className:'manage'},el('button',{type:'button',onclick:e=>saveAll(e.target)},'전체 백업'),el('button',{type:'button',onclick:openFile},'내용 파일 불러오기')));
+}
+/* 접고 펼 수 있는 프로그램 칸. 묶음과 페이지를 넣을 자리를 돌려줍니다. */
+function addProgram(box,prog){
+  const body=el('div',{className:'prog',hidden:!opened.has(prog)}),b=el('button',{type:'button','aria-expanded':String(opened.has(prog)),onclick:()=>{const on=body.hidden;body.hidden=!on;b.setAttribute('aria-expanded',String(on));on?opened.add(prog):opened.delete(prog)}},prog);
+  box.append(el('h3',{},b),body);return body;
 }
 /* 위쪽 버전 표시. 본문과 같은 곳에 'site-version'이라는 문서로 저장하고, 목차에는 보이지 않습니다. */
 const SITE='site-version';
@@ -74,7 +88,7 @@ async function fill(root){
 let idx=0,undoing=false,ready=false;const spots=new Map(),UNSAVED='저장하지 않은 내용이 있습니다. 먼저 저장하거나 취소하세요.';
 function go(id,push=true,top=0){
   if(editing){if(dirty){say(UNSAVED);return}editing=null}
-  const all=live(),p=pages.find(x=>x.id===id&&(!x.deleted||me.canEdit))||all[0];cur=p||null;
+  const all=live(),p=pages.find(x=>x.id===id&&(!x.deleted||me.canEdit))||all[0];cur=p||null;if(p&&progOf(p)&&!opened.has(progOf(p))){opened.clear();opened.add(progOf(p))}
   const hash=p?'#'+p.id:'#';
   if(push&&location.hash!==hash){spots.set(idx,scrollY);history.pushState({i:++idx},'',hash)}else history.replaceState({i:idx},'',hash);
   document.title=(p?head(p)+' - ':'')+'DMEC-Builder 매뉴얼';
@@ -84,8 +98,11 @@ function go(id,push=true,top=0){
   body.querySelectorAll('table').forEach(t=>{const w=el('div',{className:'scroll'});t.replaceWith(w);w.append(t)});
   body.querySelectorAll('a[href^=http]').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer'});
   playVideos(body);
-  v.append(el('p',{className:'crumb'},p.group+(p.by&&!store.preview?' · '+new Date(p.at).toLocaleDateString('ko-KR')+' '+p.by+' 수정':'')),el('h1',{},head(p)),body);
-  const i=all.indexOf(p);if(i>=0){const n=el('div',{className:'pager'});n.append(i?el('a',{href:'#'+all[i-1].id},'← '+head(all[i-1])):el('span'),all[i+1]?el('a',{href:'#'+all[i+1].id},head(all[i+1])+' →'):el('span'));v.append(n)}
+  v.append(el('p',{className:'crumb'},split(p.group).filter(Boolean).join(' › ')+(p.by&&!store.preview?' · '+new Date(p.at).toLocaleDateString('ko-KR')+' '+p.by+' 수정':'')),el('h1',{},head(p)),body);
+  const i=all.indexOf(p);if(i>=0){
+    // 다른 프로그램의 페이지로는 이어 주지 않습니다.
+    const near=x=>x&&(!progOf(x)||!progOf(p)||progOf(x)===progOf(p))?x:null,prev=near(all[i-1]),next=near(all[i+1]),n=el('div',{className:'pager'});
+    n.append(prev?el('a',{href:'#'+prev.id},'← '+head(prev)):el('span'),next?el('a',{href:'#'+next.id},head(next)+' →'):el('span'));v.append(n)}
   fill(body);drawList();drawTools();scrollTo(0,top);
 }
 function newPage(){edit({id:'p'+Date.now().toString(36),group:cur?.group||'시작하기',title:'',heading:'',order:(cur?.order||0)+0.5+Math.random()/10,rev:0,html:TEMPLATE,isNew:true})}
@@ -94,7 +111,7 @@ async function restore(){try{const n=await store.save({...cur,deleted:false});Ob
 function shrink(from){return new Promise((ok,no)=>{const u=typeof from==='string'?from:URL.createObjectURL(from),i=new Image();i.onerror=()=>{URL.revokeObjectURL(u);no(new Error('그림 파일을 읽지 못했습니다.'))};i.onload=()=>{URL.revokeObjectURL(u);let w=Math.min(1600,i.naturalWidth);for(let n=0;n<8;n++){const c=el('canvas');c.width=w;c.height=Math.round(i.naturalHeight*w/i.naturalWidth);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);for(const q of [.88,.75,.6]){const d=c.toDataURL('image/webp',q);if(d.length<880000)return ok(d)}w=Math.round(w*.75)}no(new Error('그림이 너무 큽니다.'))};i.src=u})}
 function edit(p){
   editing=structuredClone(p);dirty=!!p.isNew;const v=$('#view');v.hidden=false;
-  const mark=()=>dirty=true,title=el('input',{value:p.title,maxLength:60,oninput:mark}),big=el('input',{value:p.heading||p.title,maxLength:80,oninput:mark}),group=el('input',{value:p.group,maxLength:30,oninput:mark,list:'groups'});
+  const mark=()=>dirty=true,title=el('input',{value:p.title,maxLength:60,oninput:mark}),big=el('input',{value:p.heading||p.title,maxLength:80,oninput:mark}),group=el('input',{value:p.group,maxLength:30,oninput:mark,list:'groups',title:'프로그램 > 묶음으로 적습니다. 예: Revit > 암거'});
   const dl=el('datalist',{id:'groups'},...[...new Set(pages.map(x=>x.group))].map(g=>el('option',{value:g})));
   const ed=el('div',{id:'edit',contentEditable:'true',role:'textbox','aria-multiline':'true','aria-label':'본문',oninput:mark});ed.innerHTML=clean(p.html);
   const file=el('input',{type:'file',accept:'image/*',multiple:true,hidden:true});
@@ -126,12 +143,12 @@ function edit(p){
   const tbl=el('div',{hidden:true},btn('새 표',()=>{const t=el('table');t.innerHTML='<tbody><tr><th>항목</th><th>설명</th></tr><tr><td><br></td><td><br></td></tr></tbody>';addBlock(t)}),btn('줄 추가',()=>tableOp('row')),btn('칸 추가',()=>tableOp('col')),btn('줄 삭제',()=>tableOp('delrow')),btn('칸 삭제',()=>tableOp('delcol')));
   const save=el('button',{type:'button',className:'main'},'저장');
   save.onclick=async()=>{
-    if(!title.value.trim()||!group.value.trim()){say('목차 이름과 묶음을 먼저 적어 주세요.');title.focus();return}
+    if(!title.value.trim()||!tidy(group.value)){say('목차 이름과 묶음을 먼저 적어 주세요.');title.focus();return}
     save.disabled=stop.disabled=true;ed.contentEditable='false';save.textContent='저장 중';
     try{
       for(const i of ed.querySelectorAll('img:not([data-img])')){if(!okImg(i.src)){i.remove();continue}let u=i.src;if(u.length>=880000)u=await shrink(u);i.dataset.img=await store.putImage(u)}
       const c=ed.cloneNode(true);c.querySelectorAll('[data-figure]').forEach(f=>f.innerHTML='');
-      const {isNew,...base}=editing,n=await store.save({...base,title:title.value.trim(),heading:big.value.trim()||title.value.trim(),group:group.value.trim(),html:clean(c.innerHTML)});
+      const {isNew,...base}=editing,n=await store.save({...base,title:title.value.trim(),heading:big.value.trim()||title.value.trim(),group:tidy(group.value),html:clean(c.innerHTML)});
       const k=pages.findIndex(x=>x.id===n.id);k>=0?pages[k]=n:pages.push(n);editing=null;dirty=false;go(n.id);say(store.preview?'저장했습니다. 미리보기라서 이 브라우저에만 남습니다.':'저장했습니다. 모두에게 바로 보입니다.');
     }catch(e){save.disabled=stop.disabled=false;ed.contentEditable='true';save.textContent='저장';say(e.message||'저장하지 못했습니다. 다시 눌러 주세요.')}};
   const stop=el('button',{type:'button',onclick:()=>{if(dirty&&stop.dataset.sure!=='1'){stop.dataset.sure='1';stop.textContent='고친 내용 버리기';return}editing=null;dirty=false;go(cur?.id)}},'취소');
